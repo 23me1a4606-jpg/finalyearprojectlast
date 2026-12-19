@@ -94,8 +94,11 @@ document.getElementById('cicdForm').addEventListener('submit', async (e) => {
       })
     });
     const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Pipeline scan failed');
     showToast(`Pipeline scan complete: ${data.overall_status} (Risk ${data.risk_score})`, data.overall_status === 'Passed' ? 'success' : 'warning');
     setTimeout(() => location.reload(), 1200);
+  } catch (err) {
+    showToast(err.message, 'danger');
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<i class="bi bi-shield-check me-1"></i> Run Scan';

@@ -88,11 +88,12 @@ document.getElementById('reportForm').addEventListener('submit', async (e) => {
       body: JSON.stringify({ report_type: document.getElementById('repType').value, format: fmt })
     });
     const data = await res.json();
-    if (res.ok) {
-      showToast('Report generated! Downloading...', 'success');
-      window.open(data.download_url, '_blank');
-      setTimeout(() => location.reload(), 1200);
-    }
+    if (!res.ok) throw new Error(data.error || 'Report generation failed');
+    showToast('Report generated! Downloading...', 'success');
+    window.open(data.download_url, '_blank');
+    setTimeout(() => location.reload(), 1200);
+  } catch (err) {
+    showToast(err.message, 'danger');
   } finally {
     btn.disabled = false;
     btn.innerHTML = '<i class="bi bi-file-earmark-bar-graph me-1"></i> Generate Report';

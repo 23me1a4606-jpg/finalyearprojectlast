@@ -138,17 +138,26 @@ document.getElementById('shareForm').addEventListener('submit', async (e) => {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
+  const data = await res.json().catch(() => ({}));
   if (res.ok) {
-    showToast('Threat indicator shared across federated network.', 'success');
+    showToast(data.message || 'Threat indicator shared across federated network.', 'success');
     document.getElementById('shareForm').reset();
     searchTI();
+  } else {
+    showToast(data.error || 'Failed to share threat indicator.', 'danger');
   }
 });
 
 async function deleteTI(id) {
-  await fetch(`/api/threat-intel/${id}`, { method: 'DELETE' });
+  const res = await fetch(`/api/threat-intel/${id}`, { method: 'DELETE' });
+  if (!res.ok) { showToast('Failed to delete threat indicator.', 'danger'); return; }
   searchTI();
 }
+
+document.getElementById('tiSearchQ').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') searchTI();
+});
+document.getElementById('tiFilterSev').addEventListener('change', searchTI);
 
 document.addEventListener('DOMContentLoaded', searchTI);
 </script>

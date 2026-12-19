@@ -1,5 +1,5 @@
 import os
-from flask import Flask
+from flask import Flask, jsonify, redirect, request, url_for
 from flask_login import LoginManager, current_user
 from config import Config
 from database import db
@@ -28,6 +28,12 @@ def create_app(config_class=Config):
     @login_manager.user_loader
     def load_user(user_id):
         return db.session.get(User, int(user_id))
+
+    @login_manager.unauthorized_handler
+    def handle_unauthorized():
+        if request.path.startswith("/api/"):
+            return jsonify({"error": "Authentication required. Please log in."}), 401
+        return redirect(url_for("auth.login", next=request.full_path if request.query_string else request.path))
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(pages_bp)

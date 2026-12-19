@@ -88,8 +88,11 @@ document.getElementById('settingsForm').addEventListener('submit', async (e) => 
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload)
   });
+  const data = await res.json().catch(() => ({}));
   if (res.ok) {
-    showToast('Platform settings saved successfully.', 'success');
+    showToast(data.message || 'Platform settings saved successfully.', 'success');
+  } else {
+    showToast(data.error || 'Failed to save settings.', 'danger');
   }
 });
 </script>

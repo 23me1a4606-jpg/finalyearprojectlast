@@ -29,6 +29,33 @@ from federated_learning.fed_engine import run_federated_round, reset_federated_s
 api_bp = Blueprint("api", __name__, url_prefix="/api")
 
 
+@api_bp.route("/health")
+def health_check():
+    """Lightweight backend health and connectivity check."""
+    from sqlalchemy import text
+    from ml_models.ml_engine import get_saved_models_status
+    from federated_learning.fed_engine import FL_STATE_PATH, BUNDLED_FL_STATE_PATH
+
+    db_ok = False
+    try:
+        db.session.execute(text("SELECT 1"))
+        db_ok = True
+    except Exception:
+        db_ok = False
+
+    ml_status = get_saved_models_status()
+    fl_ready = os.path.exists(FL_STATE_PATH) or os.path.exists(BUNDLED_FL_STATE_PATH)
+    healthy = db_ok and ml_status["scaler_ready"] and len(ml_status["available_models"]) > 0
+
+    return jsonify({
+        "status": "ok" if healthy else "degraded",
+        "database": "connected" if db_ok else "error",
+        "ml_models_ready": len(ml_status["available_models"]),
+        "ml_scaler_ready": ml_status["scaler_ready"],
+        "federated_state_ready": fl_ready,
+    }), 200 if healthy else 503
+
+
 def _get_active_model() -> str:
     s = PlatformSetting.query.filter_by(key="active_ml_model").first()
     return s.value if s else "Random Forest"

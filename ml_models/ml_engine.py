@@ -4,15 +4,24 @@ import joblib
 import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import StandardScaler
-from sklearn.ensemble import RandomForestClassifier
+from sklearn.ensemble import RandomForestClassifier, HistGradientBoostingClassifier
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.svm import SVC
 from sklearn.neural_network import MLPClassifier
 from sklearn.metrics import accuracy_score, precision_score, recall_score, f1_score, confusion_matrix
-from xgboost import XGBClassifier
 
-ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "artifacts")
-os.makedirs(ARTIFACTS_DIR, exist_ok=True)
+try:
+    from xgboost import XGBClassifier
+    HAS_XGBOOST = True
+except ImportError:
+    XGBClassifier = None
+    HAS_XGBOOST = False
+
+IS_SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+BUNDLED_ARTIFACTS_DIR = os.path.join(os.path.dirname(__file__), "artifacts")
+ARTIFACTS_DIR = "/tmp/ransomfed/ml_artifacts" if IS_SERVERLESS else BUNDLED_ARTIFACTS_DIR
+if not IS_SERVERLESS:
+    os.makedirs(ARTIFACTS_DIR, exist_ok=True)
 
 FEATURE_NAMES = [
     "entropy",
@@ -86,22 +95,38 @@ def generate_synthetic_dataset(n_samples: int = 1800, seed: int = 42):
 
 
 def _build_models(seed: int = 42):
+    if HAS_XGBOOST:
+        gb_model = ("Gradient Boosting (XGBoost)", XGBClassifier(n_estimators=100, max_depth=6, learning_rate=0.1, eval_metric="mlogloss", random_state=seed))
+    else:
+        gb_model = ("Gradient Boosting (HistGB)", HistGradientBoostingClassifier(max_iter=100, max_depth=6, learning_rate=0.1, random_state=seed))
+
     return {
         "Random Forest": ("Ensemble Tree", RandomForestClassifier(n_estimators=120, max_depth=12, random_state=seed)),
         "Decision Tree": ("Decision Tree", DecisionTreeClassifier(max_depth=10, random_state=seed)),
         "Support Vector Machine": ("Kernel SVM (RBF)", SVC(C=2.0, kernel="rbf", probability=True, random_state=seed)),
-        "XGBoost": ("Gradient Boosting", XGBClassifier(n_estimators=100, max_depth=6, learning_rate=0.1, eval_metric="mlogloss", random_state=seed)),
+        "XGBoost": gb_model,
         "Neural Network": ("Deep MLP (64-32)", MLPClassifier(hidden_layer_sizes=(64, 32), max_iter=300, random_state=seed)),
     }
 
 
-def _model_filename(model_name: str) -> str:
+def _model_filename(model_name: str, base_dir: str = None) -> str:
     safe = model_name.lower().replace(" ", "_")
-    return os.path.join(ARTIFACTS_DIR, f"{safe}.joblib")
+    return os.path.join(base_dir or ARTIFACTS_DIR, f"{safe}.joblib")
+
+
+def _resolve_artifact(filename: str):
+    primary = os.path.join(ARTIFACTS_DIR, filename)
+    if os.path.exists(primary):
+        return primary
+    bundled = os.path.join(BUNDLED_ARTIFACTS_DIR, filename)
+    if os.path.exists(bundled):
+        return bundled
+    return None
 
 
 def train_all_models(n_samples: int = 1800, seed: int = 42):
     """Train all 5 ML/DL models, evaluate metrics, and persist artifacts."""
+    os.makedirs(ARTIFACTS_DIR, exist_ok=True)
     X, y = generate_synthetic_dataset(n_samples=n_samples, seed=seed)
     X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.25, stratify=y, random_state=seed)
 
@@ -137,40 +162,47 @@ def train_all_models(n_samples: int = 1800, seed: int = 42):
 
 
 def get_saved_models_status():
-    scaler_ok = os.path.exists(os.path.join(ARTIFACTS_DIR, "scaler.joblib"))
+    scaler_ok = _resolve_artifact("scaler.joblib") is not None
     available = []
     for name in _build_models().keys():
-        if os.path.exists(_model_filename(name)):
+        safe = name.lower().replace(" ", "_")
+        if _resolve_artifact(f"{safe}.joblib") is not None:
             available.append(name)
     return {"scaler_ready": scaler_ok, "available_models": available}
 
 
 def predict_features(features_dict: dict, model_name: str = "Random Forest"):
     """Run inference using a trained ML model. Falls back to heuristic only if artifacts are missing."""
-    scaler_path = os.path.join(ARTIFACTS_DIR, "scaler.joblib")
-    model_path = _model_filename(model_name)
+    scaler_path = _resolve_artifact("scaler.joblib")
+    safe = model_name.lower().replace(" ", "_")
+    model_path = _resolve_artifact(f"{safe}.joblib")
 
     vector = np.array([[float(features_dict.get(col, 0.0)) for col in FEATURE_NAMES]])
 
-    if os.path.exists(scaler_path) and os.path.exists(model_path):
-        scaler = joblib.load(scaler_path)
-        clf = joblib.load(model_path)
-        vec_scaled = scaler.transform(vector)
-        pred_idx = int(clf.predict(vec_scaled)[0])
-        if hasattr(clf, "predict_proba"):
-            probs = clf.predict_proba(vec_scaled)[0]
-            confidence = float(round(float(np.max(probs)) * 100, 2))
-            prob_map = {CLASS_LABELS[i]: round(float(probs[i]) * 100, 2) for i in range(len(probs))}
-        else:
-            confidence = 88.0
-            prob_map = {CLASS_LABELS[pred_idx]: 88.0}
-        return {
-            "status": CLASS_LABELS[pred_idx],
-            "confidence_score": confidence,
-            "probabilities": prob_map,
-            "model_used": model_name,
-            "prediction_source": "Trained ML Model",
-        }
+    if scaler_path and model_path:
+        try:
+            scaler = joblib.load(scaler_path)
+            clf = joblib.load(model_path)
+        except ImportError:
+            clf = None
+            scaler = None
+        if scaler is not None and clf is not None:
+            vec_scaled = scaler.transform(vector)
+            pred_idx = int(clf.predict(vec_scaled)[0])
+            if hasattr(clf, "predict_proba"):
+                probs = clf.predict_proba(vec_scaled)[0]
+                confidence = float(round(float(np.max(probs)) * 100, 2))
+                prob_map = {CLASS_LABELS[i]: round(float(probs[i]) * 100, 2) for i in range(len(probs))}
+            else:
+                confidence = 88.0
+                prob_map = {CLASS_LABELS[pred_idx]: 88.0}
+            return {
+                "status": CLASS_LABELS[pred_idx],
+                "confidence_score": confidence,
+                "probabilities": prob_map,
+                "model_used": model_name,
+                "prediction_source": "Trained ML Model",
+            }
 
     # Heuristic fallback if model hasn't been trained yet
     entropy = float(features_dict.get("entropy", 0.0))

@@ -82,7 +82,8 @@ async function initModelsPage() {
   const res = await fetch('/api/models/metrics');
   rawModels = await res.json();
 
-  new Chart(document.getElementById('modelMetricsChart'), {
+  if (window._modelMetricsChart) window._modelMetricsChart.destroy();
+  window._modelMetricsChart = new Chart(document.getElementById('modelMetricsChart'), {
     type: 'bar',
     data: {
       labels: rawModels.map(m => m.model_name),
@@ -119,14 +120,18 @@ function showCM(name, cm) {
 }
 
 async function activateModel(name) {
-  const res = await fetch('/api/models/activate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model_name: name })
-  });
-  if (res.ok) {
+  try {
+    const res = await fetch('/api/models/activate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model_name: name })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Failed to activate model');
     showToast(name + ' activated!', 'success');
     setTimeout(() => location.reload(), 900);
+  } catch (err) {
+    showToast(err.message, 'danger');
   }
 }
 
@@ -134,10 +139,17 @@ async function retrainModels() {
   const btn = document.getElementById('retrainBtn');
   btn.disabled = true;
   btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Training...';
-  const res = await fetch('/api/models/retrain', { method: 'POST' });
-  if (res.ok) {
+  try {
+    const res = await fetch('/api/models/retrain', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Retraining failed');
     showToast('All 5 ML/DL models retrained!', 'success');
     setTimeout(() => location.reload(), 1000);
+  } catch (err) {
+    showToast(err.message, 'danger');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i class="bi bi-arrow-repeat me-1"></i> Retrain All 5 Models';
   }
 }
 

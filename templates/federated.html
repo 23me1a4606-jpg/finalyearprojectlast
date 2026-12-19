@@ -186,17 +186,27 @@ async function runFLRound() {
 }
 
 async function toggleClient(clientId) {
-  await fetch('/api/federated/toggle-client', {
+  const res = await fetch('/api/federated/toggle-client', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: clientId })
   });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    showToast(data.error || 'Failed to update client status', 'danger');
+    return;
+  }
   location.reload();
 }
 
 async function resetFL() {
   if (!confirm('Reset all FL state and reinitialize from scratch?')) return;
-  await fetch('/api/federated/reset', { method: 'POST' });
+  const res = await fetch('/api/federated/reset', { method: 'POST' });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    showToast(data.error || 'Failed to reset FL state', 'danger');
+    return;
+  }
   showToast('Federated Learning state reset.', 'info');
   setTimeout(() => location.reload(), 1000);
 }

@@ -49,9 +49,8 @@ def seed_initial_data():
     for k, v in defaults.items():
         db.session.add(PlatformSetting(key=k, value=v))
 
-    # 3. Train ML Models if not already trained
-    status = get_saved_models_status()
-    metrics_list = train_all_models(n_samples=1800, seed=42) if len(status["available_models"]) < 5 else train_all_models(n_samples=1800, seed=42)
+    # 3. Train ML Models
+    metrics_list = train_all_models(n_samples=1800, seed=42)
     for m in metrics_list:
         db.session.add(
             MLModelMetric(

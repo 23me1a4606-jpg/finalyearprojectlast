@@ -63,15 +63,18 @@
 {% block scripts %}
 <script>
 async function markRead(id) {
-  await fetch(`/api/alerts/${id}/read`, { method: 'POST' });
+  const res = await fetch(`/api/alerts/${id}/read`, { method: 'POST' });
+  if (!res.ok) { showToast('Failed to mark alert as read', 'danger'); return; }
   location.reload();
 }
 async function markAllRead() {
-  await fetch('/api/alerts/read-all', { method: 'POST' });
+  const res = await fetch('/api/alerts/read-all', { method: 'POST' });
+  if (!res.ok) { showToast('Failed to mark alerts as read', 'danger'); return; }
   location.reload();
 }
 async function deleteAlert(id) {
-  await fetch(`/api/alerts/${id}`, { method: 'DELETE' });
+  const res = await fetch(`/api/alerts/${id}`, { method: 'DELETE' });
+  if (!res.ok) { showToast('Failed to delete alert', 'danger'); return; }
   location.reload();
 }
 </script>

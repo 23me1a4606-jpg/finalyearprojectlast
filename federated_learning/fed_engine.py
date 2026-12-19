@@ -7,7 +7,9 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.metrics import accuracy_score, log_loss
 from ml_models.ml_engine import generate_synthetic_dataset
 
-FL_STATE_PATH = os.path.join(os.path.dirname(__file__), "global_fl_state.joblib")
+IS_SERVERLESS = bool(os.environ.get("VERCEL") or os.environ.get("AWS_LAMBDA_FUNCTION_NAME"))
+BUNDLED_FL_STATE_PATH = os.path.join(os.path.dirname(__file__), "global_fl_state.joblib")
+FL_STATE_PATH = "/tmp/ransomfed/global_fl_state.joblib" if IS_SERVERLESS else BUNDLED_FL_STATE_PATH
 
 DEFAULT_CLIENTS = [
     {"client_id": "fl-node-fintech", "organization_name": "FinTech Corp SOC", "region": "US-East", "dataset_size": 420},
@@ -56,14 +58,17 @@ def _init_global_state():
         "X_val": X_val_s,
         "y_val": y_val,
     }
+    os.makedirs(os.path.dirname(FL_STATE_PATH), exist_ok=True)
     joblib.dump(state, FL_STATE_PATH)
     return state
 
 
 def _load_state():
-    if not os.path.exists(FL_STATE_PATH):
-        return _init_global_state()
-    return joblib.load(FL_STATE_PATH)
+    if os.path.exists(FL_STATE_PATH):
+        return joblib.load(FL_STATE_PATH)
+    if os.path.exists(BUNDLED_FL_STATE_PATH):
+        return joblib.load(BUNDLED_FL_STATE_PATH)
+    return _init_global_state()
 
 
 def reset_federated_state():
@@ -149,6 +154,7 @@ def run_federated_round(active_client_ids=None, local_epochs: int = 3):
     global_lss = float(round(log_loss(state["y_val"], val_probs, labels=[0, 1, 2]), 4))
     avg_local_acc = float(round(np.mean([m["local_accuracy"] for m in client_metrics]), 2))
 
+    os.makedirs(os.path.dirname(FL_STATE_PATH), exist_ok=True)
     joblib.dump(state, FL_STATE_PATH)
     duration_ms = int((time.perf_counter() - t0) * 1000)
 

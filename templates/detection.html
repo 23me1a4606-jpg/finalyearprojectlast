@@ -167,14 +167,19 @@ document.getElementById('uploadForm').addEventListener('submit', async (e) => {
 
 async function runSim(sampleType) {
   const modelName = document.getElementById('modelSelect').value;
-  const res = await fetch('/api/detection/simulate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ sample_type: sampleType, model_name: modelName })
-  });
-  const data = await res.json();
-  renderResult(data);
-  showToast('Simulated sample classified as ' + data.status, data.status === 'Ransomware' ? 'danger' : 'info');
+  try {
+    const res = await fetch('/api/detection/simulate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sample_type: sampleType, model_name: modelName })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Simulation failed');
+    renderResult(data);
+    showToast('Simulated sample classified as ' + data.status, data.status === 'Ransomware' ? 'danger' : 'info');
+  } catch (err) {
+    showToast(err.message, 'danger');
+  }
 }
 </script>
 {% endblock %}
